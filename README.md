@@ -7,7 +7,7 @@ Windows dasturi: **YouTube ni parol bilan bloklaydi.**
 - Bloklashni **faqat parol bilan** o'chirish mumkin. 5 marta noto'g'ri kiritilsa — 30 soniya kutiladi.
 - **+5 daqiqa**: parolsiz bosiladi, YouTube 5 daqiqaga ochiladi. Kuniga 4 marta, har kuni qaytadan 4 ta bo'ladi.
 - Kompyuter qayta yonganda ham bloklash ishlayveradi.
-- Kimdir hosts faylini yoki brauzer sozlamalarini qo'lda o'zgartirsa, 10 soniya ichida bloklash qayta tiklanadi.
+- Kimdir hosts faylini yoki brauzer sozlamalarini qo'lda o'zgartirsa, bir necha soniyada bloklash qayta tiklanadi.
 
 ## O'rnatish
 
@@ -39,7 +39,11 @@ Bloklash yoqiq bo'lsa, o'chirib tashlashga ruxsat berilmaydi.
   Administrator har qanday bloklovchi dasturni chetlab o'ta oladi (xizmatni to'xtatish, fayllarni o'chirish).
   Administrator parolini faqat siz biling.
 - Brauzerlar ichidagi VPN/proksi kengaytmalari yoki ba'zi kam tarqalgan brauzerlar bloklashni chetlab o'tishi mumkin.
-- "+5 daqiqa" tugagach, ochiq turgan YouTube sahifasi darhol yopilmaydi: yangi sahifa yoki yangilash (F5) bloklanadi.
+- "+5 daqiqa" tugaganda brauzerlarning ochiq ulanishlari uziladi (90 soniya davomida har 10 soniyada), shuning uchun
+  ochiq turgan YouTube sahifasi ishlashdan to'xtaydi. Ammo videoning oldindan yuklangan qismi (odatda bir necha o'n soniya)
+  oxirigacha o'ynashi mumkin. Shu paytda boshqa saytlar ham bir lahzaga qayta ulanadi, ochiq yuklab olishlar uzilishi mumkin.
+- Ulanishlarni uzish IPv4 uchun ishlaydi (Windows IPv6 ulanishlarni uzishga imkon bermaydi).
+- Chrome/Edge da QUIC o'chiriladi; bu sozlama kuchga kirishi uchun brauzerni bir marta to'liq yopib ochish kerak.
 
 ## Yig'ish
 

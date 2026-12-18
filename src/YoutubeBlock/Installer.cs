@@ -118,7 +118,7 @@ namespace YoutubeBlock
                     StopService();
                     Sc("delete " + Config.ServiceName);
                 }
-                Blocker.Apply(false);
+                Blocker.Apply(false, false);
                 foreach (var folder in new[] { Environment.SpecialFolder.CommonPrograms, Environment.SpecialFolder.CommonDesktopDirectory })
                 {
                     string lnk = Path.Combine(Environment.GetFolderPath(folder), Config.AppName + ".lnk");

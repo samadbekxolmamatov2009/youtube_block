@@ -30,10 +30,15 @@ namespace YoutubeBlock
         [DllImport("dnsapi.dll", EntryPoint = "DnsFlushResolverCache")]
         private static extern bool DnsFlushResolverCache();
 
-        public static void Apply(bool block)
+        /// <param name="block">YouTube hozir bloklansinmi (hosts + "taqiqlangan saytlar").</param>
+        /// <param name="harden">
+        /// Bloklash rejimi yoqiqmi ("+5 daqiqa" paytida ham). Shunda brauzerlar QUIC va o'z DNS'ini
+        /// ishlatmaydi: 5 daqiqa tugaganda ulanishlarni darhol uzish va hosts faylini chetlab o'tmaslik uchun.
+        /// </param>
+        public static void Apply(bool block, bool harden)
         {
             try { ApplyHosts(block); } catch (Exception e) { Log.Write("hosts: " + e.Message); }
-            try { ApplyPolicies(block); } catch (Exception e) { Log.Write("policies: " + e.Message); }
+            try { ApplyPolicies(block, harden); } catch (Exception e) { Log.Write("policies: " + e.Message); }
         }
 
         /// <summary>Tekshiruv: hosts faylida bloklash bo'limi bormi.</summary>
@@ -79,35 +84,38 @@ namespace YoutubeBlock
             Log.Write(block ? "hosts: bloklandi" : "hosts: ochildi");
         }
 
-        private static void ApplyPolicies(bool block)
+        private static void ApplyPolicies(bool block, bool harden)
         {
+            bool any = block || harden;
             using (RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
             {
                 foreach (string key in ChromiumPolicyKeys)
                 {
-                    using (RegistryKey root = block ? hklm.CreateSubKey(key) : hklm.OpenSubKey(key, true))
+                    using (RegistryKey root = any ? hklm.CreateSubKey(key) : hklm.OpenSubKey(key, true))
                     {
                         if (root == null) continue;
                         SetList(root, "URLBlocklist", Config.ChromiumBlockList, block);
-                        SetString(root, "DnsOverHttpsMode", "off", block);
+                        SetString(root, "DnsOverHttpsMode", "off", harden);
                         // Brauzer o'z DNS mijozidan emas, Windows'nikidan foydalansin: hosts fayli chetlab o'tilmaydi
-                        SetDword(root, "BuiltInDnsClientEnabled", 0, block);
+                        SetDword(root, "BuiltInDnsClientEnabled", 0, harden);
+                        // QUIC (UDP) ulanishlarni uzib bo'lmaydi; TCP ni esa 5 daqiqa tugaganda uzamiz
+                        SetDword(root, "QuicAllowed", 0, harden);
                     }
                 }
 
-                using (RegistryKey ff = block ? hklm.CreateSubKey(FirefoxKey) : hklm.OpenSubKey(FirefoxKey, true))
+                using (RegistryKey ff = any ? hklm.CreateSubKey(FirefoxKey) : hklm.OpenSubKey(FirefoxKey, true))
                 {
                     if (ff == null) return;
                     using (RegistryKey filter = block ? ff.CreateSubKey("WebsiteFilter") : ff.OpenSubKey("WebsiteFilter", true))
                     {
                         if (filter != null) SetList(filter, "Block", Config.FirefoxBlockList, block);
                     }
-                    using (RegistryKey doh = block ? ff.CreateSubKey("DNSOverHTTPS") : ff.OpenSubKey("DNSOverHTTPS", true))
+                    using (RegistryKey doh = harden ? ff.CreateSubKey("DNSOverHTTPS") : ff.OpenSubKey("DNSOverHTTPS", true))
                     {
                         if (doh != null)
                         {
-                            SetDword(doh, "Enabled", 0, block);
-                            SetDword(doh, "Locked", 1, block);
+                            SetDword(doh, "Enabled", 0, harden);
+                            SetDword(doh, "Locked", 1, harden);
                         }
                     }
                 }

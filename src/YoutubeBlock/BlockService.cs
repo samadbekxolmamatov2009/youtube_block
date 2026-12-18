@@ -10,7 +10,7 @@ using System.Threading;
 namespace YoutubeBlock
 {
     /// <summary>
-    /// Windows xizmati (SYSTEM huquqida). Har 10 soniyada bloklash holatini tekshiradi va tiklaydi
+    /// Windows xizmati (SYSTEM huquqida). Har 2 soniyada bloklash holatini tekshiradi va tiklaydi
     /// (kimdir hosts faylini yoki siyosatlarni qo'lda o'zgartirsa ham), oynadan kelgan so'rovlarni bajaradi.
     /// Oddiy foydalanuvchi bu xizmatni to'xtata olmaydi.
     /// </summary>
@@ -38,7 +38,7 @@ namespace YoutubeBlock
             commands = new Commands(state);
             running = true;
 
-            timer = new Timer(_ => Enforce(), null, 0, 10_000);
+            timer = new Timer(_ => Enforce(), null, 0, 2_000);
             pipeThread = new Thread(PipeLoop) { IsBackground = true, Name = "pipe" };
             pipeThread.Start();
             Log.Write("Xizmat ishga tushdi");
@@ -54,11 +54,50 @@ namespace YoutubeBlock
 
         protected override void OnShutdown() => OnStop();
 
+        /// <summary>YouTube oldingi tekshiruvda bloklanganmi (ochiqdan yopiqqa o'tishni aniqlash uchun).</summary>
+        private bool? wasBlocked;
+        /// <summary>Shu vaqtgacha brauzer ulanishlari har tekshiruvda uziladi.</summary>
+        private DateTime resetUntilUtc = DateTime.MinValue;
+        private DateTime lastResetUtc = DateTime.MinValue;
+
         private void Enforce()
         {
             lock (gate)
             {
-                Blocker.Apply(state.ShouldBlock(DateTime.UtcNow));
+                EnforceLocked();
+            }
+        }
+
+        private void EnforceLocked()
+        {
+            DateTime now = DateTime.UtcNow;
+            bool block = state.ShouldBlock(now);
+            Blocker.Apply(block, state.Blocking);
+
+            // YouTube ochiq edi va endi yopildi ("+5 daqiqa" tugadi yoki bloklash qayta yoqildi):
+            // ochiq YouTube sahifasi eski ulanishlar orqali ishlashda davom etmasin.
+            // Brauzer DNS keshida eski manzil ~1 daqiqa qolishi mumkin, shuning uchun 90 soniya davomida takrorlaymiz.
+            if (block && wasBlocked == false)
+            {
+                resetUntilUtc = now.AddSeconds(90);
+                lastResetUtc = DateTime.MinValue;
+                Log.Write("YouTube yopildi: brauzer ulanishlari uziladi");
+            }
+            wasBlocked = block;
+
+            // O'tish paytida darhol, keyin 90 soniya davomida har 10 soniyada uzamiz
+            if (block && now < resetUntilUtc && (now - lastResetUtc).TotalSeconds >= 10)
+            {
+                lastResetUtc = now;
+                try
+                {
+                    int closed = Connections.ResetBrowserConnections();
+                    if (closed > 0) Log.Write("Uzilgan ulanishlar: " + closed);
+                }
+                catch (Exception e)
+                {
+                    Log.Write("connections: " + e.Message);
+                }
             }
         }
 
@@ -95,7 +134,7 @@ namespace YoutubeBlock
                 if (changed)
                 {
                     try { state.Save(Paths.StateFile); } catch (Exception e) { Log.Write("save: " + e.Message); }
-                    Blocker.Apply(state.ShouldBlock(DateTime.UtcNow));
+                    EnforceLocked();
                 }
                 // Tekshiruv uchun: bloklash haqiqatan joyidami
                 if (request != null && request.Trim() == "STATUS")
