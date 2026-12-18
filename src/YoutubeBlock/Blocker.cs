@@ -38,7 +38,47 @@ namespace YoutubeBlock
         public static void Apply(bool block, bool harden)
         {
             try { ApplyHosts(block); } catch (Exception e) { Log.Write("hosts: " + e.Message); }
+            policiesChanged = false;
             try { ApplyPolicies(block, harden); } catch (Exception e) { Log.Write("policies: " + e.Message); }
+            if (policiesChanged) NotifyPolicyChange();
+        }
+
+        private static bool policiesChanged;
+
+        [DllImport("userenv.dll", SetLastError = true)]
+        private static extern bool RefreshPolicyEx(bool isMachine, uint options);
+
+        private const uint RP_FORCE = 1;
+
+        /// <summary>
+        /// Chrome va Edge siyosatlarni registrdan faqat ishga tushganda, har 15 daqiqada yoki Windows
+        /// "guruh siyosati yangilandi" signalini berganda qayta o'qiydi. Registrni o'zimiz o'zgartirganimiz
+        /// uchun signalni o'zimiz chaqiramiz — shunda o'zgarish bir necha soniyada kuchga kiradi.
+        /// </summary>
+        private static void NotifyPolicyChange()
+        {
+            try
+            {
+                if (RefreshPolicyEx(true, RP_FORCE)) return;
+                Log.Write("RefreshPolicyEx: " + Marshal.GetLastWin32Error());
+            }
+            catch (Exception e)
+            {
+                Log.Write("RefreshPolicyEx: " + e.Message);
+            }
+            // Zaxira yo'l: gpupdate
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("gpupdate.exe", "/target:computer /force")
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                })?.Dispose();
+            }
+            catch (Exception e)
+            {
+                Log.Write("gpupdate: " + e.Message);
+            }
         }
 
         /// <summary>Tekshiruv: hosts faylida bloklash bo'limi bormi.</summary>
@@ -106,9 +146,11 @@ namespace YoutubeBlock
                 using (RegistryKey ff = any ? hklm.CreateSubKey(FirefoxKey) : hklm.OpenSubKey(FirefoxKey, true))
                 {
                     if (ff == null) return;
-                    using (RegistryKey filter = block ? ff.CreateSubKey("WebsiteFilter") : ff.OpenSubKey("WebsiteFilter", true))
+                    // Firefox siyosatlarni faqat ishga tushganda o'qiydi: "+5 daqiqa" ishlashi uchun Firefox da
+                    // saytni faqat hosts fayli bloklaydi. Oldingi versiya qo'shgan qoidalarni tozalaymiz.
+                    using (RegistryKey filter = ff.OpenSubKey("WebsiteFilter", true))
                     {
-                        if (filter != null) SetList(filter, "Block", Config.FirefoxBlockList, block);
+                        if (filter != null) SetList(filter, "Block", Config.FirefoxBlockList, false);
                     }
                     using (RegistryKey doh = harden ? ff.CreateSubKey("DNSOverHTTPS") : ff.OpenSubKey("DNSOverHTTPS", true))
                     {
@@ -135,6 +177,7 @@ namespace YoutubeBlock
                 List<string> wanted = PolicyList.Merge(values, items, block);
                 if (PolicyList.IsWrittenAs(values, wanted)) return;
 
+                policiesChanged = true;
                 foreach (string valueName in values.Keys) list.DeleteValue(valueName, false);
                 for (int i = 0; i < wanted.Count; i++)
                     list.SetValue((i + 1).ToString(), wanted[i], RegistryValueKind.String);
@@ -146,11 +189,12 @@ namespace YoutubeBlock
             object current = key.GetValue(name);
             if (block)
             {
-                if (!(current is string s) || s != value) key.SetValue(name, value, RegistryValueKind.String);
+                if (!(current is string s) || s != value) { key.SetValue(name, value, RegistryValueKind.String); policiesChanged = true; }
             }
             else if (current is string s && s == value)
             {
                 key.DeleteValue(name, false);
+                policiesChanged = true;
             }
         }
 
@@ -159,11 +203,12 @@ namespace YoutubeBlock
             object current = key.GetValue(name);
             if (block)
             {
-                if (!(current is int v) || v != value) key.SetValue(name, value, RegistryValueKind.DWord);
+                if (!(current is int v) || v != value) { key.SetValue(name, value, RegistryValueKind.DWord); policiesChanged = true; }
             }
             else if (current is int v && v == value)
             {
                 key.DeleteValue(name, false);
+                policiesChanged = true;
             }
         }
     }

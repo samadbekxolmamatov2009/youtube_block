@@ -22,8 +22,10 @@ Dasturga .NET Framework 4.8 kerak — u Windows 10 va 11 da allaqachon bor.
 ## Qanday ishlaydi
 
 - **hosts fayli** (`C:\Windows\System32\drivers\etc\hosts`): youtube.com, youtu.be va boshqa manzillar ochilmaydi.
-- **Brauzer siyosatlari**: Chrome, Edge, Brave, Yandex va Firefox da YouTube "taqiqlangan saytlar" ro'yxatiga qo'shiladi,
-  DNS-over-HTTPS o'chiriladi (hosts ni chetlab o'tmaslik uchun). Shu sababli Chrome/Edge da
+- **Brauzer siyosatlari**: Chrome, Edge, Brave va Yandex da YouTube "taqiqlangan saytlar" ro'yxatiga qo'shiladi;
+  barcha brauzerlarda (Firefox ham) DNS-over-HTTPS o'chiriladi (hosts ni chetlab o'tmaslik uchun). Siyosat o'zgarganda
+  Windows'ga "guruh siyosati yangilandi" signali beriladi, shunda brauzerlar uni bir necha soniyada qayta o'qiydi.
+  Firefox siyosatlarni faqat ishga tushganda o'qigani uchun unda YouTube ni hosts fayli bloklaydi. Shu sababli Chrome/Edge da
   "Tashkilotingiz tomonidan boshqariladi" yozuvi chiqadi — bu normal.
 - **Windows xizmati** ("YouTube Block", SYSTEM huquqida): bloklashni ushlab turadi, oddiy foydalanuvchi uni to'xtata olmaydi.
 - Bloklashni o'chirsangiz, hosts va siyosatlardagi faqat shu dastur qo'shgan qatorlar olib tashlanadi.

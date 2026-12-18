@@ -222,7 +222,7 @@ namespace YoutubeBlock
         {
             string reply = Ipc.Send("GRACE");
             if (reply == "OK")
-                Info("YouTube " + Config.GraceMinutes + " daqiqaga ochildi.\n\nBrauzerda sahifani yangilang (F5).");
+                Info("YouTube " + Config.GraceMinutes + " daqiqaga ochildi.\n\n5-10 soniya kutib, brauzerda sahifani yangilang (F5).");
             else
                 ShowReply(reply);
             UpdateStatus();
