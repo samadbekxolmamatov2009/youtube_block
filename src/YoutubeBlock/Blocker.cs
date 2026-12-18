@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -26,9 +27,6 @@ namespace YoutubeBlock
 
         private const string FirefoxKey = @"SOFTWARE\Policies\Mozilla\Firefox";
 
-        /// <summary>Ro'yxat siyosatlarida o'z qiymatlarimiz nomi shu raqamdan boshlanadi.</summary>
-        private const int FirstIndex = 9001;
-
         [DllImport("dnsapi.dll", EntryPoint = "DnsFlushResolverCache")]
         private static extern bool DnsFlushResolverCache();
 
@@ -36,6 +34,35 @@ namespace YoutubeBlock
         {
             try { ApplyHosts(block); } catch (Exception e) { Log.Write("hosts: " + e.Message); }
             try { ApplyPolicies(block); } catch (Exception e) { Log.Write("policies: " + e.Message); }
+        }
+
+        /// <summary>Tekshiruv: hosts faylida bloklash bo'limi bormi.</summary>
+        public static bool HostsBlocked()
+        {
+            try { return File.Exists(Paths.HostsFile) && HostsEditor.IsBlocked(File.ReadAllText(Paths.HostsFile)); }
+            catch { return false; }
+        }
+
+        /// <summary>Tekshiruv: Chrome ning URLBlocklist ro'yxatida (1, 2, 3...) youtube.com bormi.</summary>
+        public static bool ChromePolicyBlocked()
+        {
+            try
+            {
+                using (RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+                using (RegistryKey list = hklm.OpenSubKey(ChromiumPolicyKeys[0] + @"\URLBlocklist"))
+                {
+                    if (list == null) return false;
+                    for (int i = 1; ; i++)
+                    {
+                        if (!(list.GetValue(i.ToString()) is string v)) return false;
+                        if (string.Equals(v, "youtube.com", StringComparison.OrdinalIgnoreCase)) return true;
+                    }
+                }
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static void ApplyHosts(bool block)
@@ -63,6 +90,8 @@ namespace YoutubeBlock
                         if (root == null) continue;
                         SetList(root, "URLBlocklist", Config.ChromiumBlockList, block);
                         SetString(root, "DnsOverHttpsMode", "off", block);
+                        // Brauzer o'z DNS mijozidan emas, Windows'nikidan foydalansin: hosts fayli chetlab o'tilmaydi
+                        SetDword(root, "BuiltInDnsClientEnabled", 0, block);
                     }
                 }
 
@@ -90,8 +119,17 @@ namespace YoutubeBlock
             using (RegistryKey list = block ? parent.CreateSubKey(name) : parent.OpenSubKey(name, true))
             {
                 if (list == null) return;
-                for (int i = 0; i < items.Length; i++)
-                    SetString(list, (FirstIndex + i).ToString(), items[i], block);
+                var values = new Dictionary<string, string>();
+                foreach (string valueName in list.GetValueNames())
+                {
+                    if (PolicyList.IsIndex(valueName)) values[valueName] = list.GetValue(valueName) as string ?? "";
+                }
+                List<string> wanted = PolicyList.Merge(values, items, block);
+                if (PolicyList.IsWrittenAs(values, wanted)) return;
+
+                foreach (string valueName in values.Keys) list.DeleteValue(valueName, false);
+                for (int i = 0; i < wanted.Count; i++)
+                    list.SetValue((i + 1).ToString(), wanted[i], RegistryValueKind.String);
             }
         }
 

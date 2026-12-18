@@ -87,6 +87,26 @@ internal static class Program
         Check(c.Handle("DISABLE|@@@", utc.AddSeconds(31), local, out changed).StartsWith("ERR"), "buzilgan so'rov xato bermaydi");
         Check(c.Handle("NIMADIR", utc, local, out changed).StartsWith("ERR"), "noma'lum so'rov");
 
+        Console.WriteLine("Brauzer ro'yxat siyosati (1, 2, 3... ketma-ket)");
+        var ours = new[] { "youtube.com", "youtu.be" };
+        var empty = new System.Collections.Generic.Dictionary<string, string>();
+        var l1 = PolicyList.Merge(empty, ours, true);
+        Check(string.Join(",", l1) == "youtube.com,youtu.be", "bo'sh ro'yxatga qo'shiladi");
+        var other = new System.Collections.Generic.Dictionary<string, string> { ["1"] = "example.com", ["2"] = "tiktok.com" };
+        var l2 = PolicyList.Merge(other, ours, true);
+        Check(string.Join(",", l2) == "example.com,tiktok.com,youtube.com,youtu.be", "boshqa qoidalar saqlanadi, biznikilar oxirida");
+        var old = new System.Collections.Generic.Dictionary<string, string> { ["9001"] = "youtube.com", ["9002"] = "youtu.be", ["Foo"] = "x" };
+        var l3 = PolicyList.Merge(old, ours, true);
+        Check(string.Join(",", l3) == "youtube.com,youtu.be", "eski 9001 raqamli qoidalar takrorlanmaydi");
+        Check(!PolicyList.IsWrittenAs(old, l3), "eski 9001 yozuvlar qayta yoziladi");
+        var good = new System.Collections.Generic.Dictionary<string, string> { ["1"] = "youtube.com", ["2"] = "youtu.be" };
+        Check(PolicyList.IsWrittenAs(good, l1), "to'g'ri yozilgan bo'lsa qayta yozilmaydi");
+        var mixed = new System.Collections.Generic.Dictionary<string, string> { ["1"] = "example.com", ["2"] = "youtube.com", ["3"] = "youtu.be" };
+        var l4 = PolicyList.Merge(mixed, ours, false);
+        Check(string.Join(",", l4) == "example.com", "ochishda faqat biznikilar olib tashlanadi");
+        var gap = new System.Collections.Generic.Dictionary<string, string> { ["1"] = "a.com", ["3"] = "b.com" };
+        Check(!PolicyList.IsWrittenAs(gap, PolicyList.Merge(gap, ours, false)), "oraliq bo'lsa qayta raqamlanadi");
+
         Console.WriteLine(failed == 0 ? "\nHammasi o'tdi" : "\n" + failed + " ta xato");
         return failed == 0 ? 0 : 1;
     }

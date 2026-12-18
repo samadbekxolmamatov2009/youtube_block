@@ -97,6 +97,12 @@ namespace YoutubeBlock
                     try { state.Save(Paths.StateFile); } catch (Exception e) { Log.Write("save: " + e.Message); }
                     Blocker.Apply(state.ShouldBlock(DateTime.UtcNow));
                 }
+                // Tekshiruv uchun: bloklash haqiqatan joyidami
+                if (request != null && request.Trim() == "STATUS")
+                {
+                    reply += "|hosts=" + (Blocker.HostsBlocked() ? "1" : "0")
+                             + "|chrome=" + (Blocker.ChromePolicyBlocked() ? "1" : "0");
+                }
                 return reply;
             }
         }

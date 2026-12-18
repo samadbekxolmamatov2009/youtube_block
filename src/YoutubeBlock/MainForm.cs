@@ -2,6 +2,8 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
+using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace YoutubeBlock
@@ -19,7 +21,9 @@ namespace YoutubeBlock
         private readonly Label statusLabel = new Label();
         private readonly Label detailLabel = new Label();
         private readonly Label graceLabel = new Label();
+        private readonly Label checkLabel = new Label();
         private readonly Button installButton;
+        private readonly Button updateButton;
         private readonly Button graceButton;
         private readonly Button disableButton;
         private readonly Button enableButton;
@@ -66,13 +70,16 @@ namespace YoutubeBlock
             layout.Controls.Add(statusLabel);
             layout.Controls.Add(detailLabel);
             layout.Controls.Add(graceLabel);
+            Setup(checkLabel, 9f, Muted, false);
+            layout.Controls.Add(checkLabel);
 
             installButton = MakeButton("O'rnatish va bloklash", true, (s, e) => RunElevated("--install"));
+            updateButton = MakeButton("Yangilash (yangi versiyani o'rnatish)", true, (s, e) => RunElevated("--install"));
             graceButton = MakeButton("+5 daqiqa", false, (s, e) => DoGrace());
             disableButton = MakeButton("Bloklashni o'chirish (parol)", false, (s, e) => DoDisable());
             enableButton = MakeButton("Bloklashni yoqish", true, (s, e) => DoSimple("ENABLE", "YouTube bloklandi"));
             changeButton = MakeButton("Parolni o'zgartirish", false, (s, e) => DoChangePassword());
-            foreach (var b in new[] { installButton, graceButton, disableButton, enableButton, changeButton })
+            foreach (var b in new[] { installButton, updateButton, graceButton, disableButton, enableButton, changeButton })
                 layout.Controls.Add(b);
 
             uninstallLink.Text = "Dasturni o'chirib tashlash";
@@ -123,12 +130,14 @@ namespace YoutubeBlock
             bool installed = status != null || SafeIsInstalled();
 
             installButton.Visible = !installed;
+            updateButton.Visible = installed && IsNewerCopy();
             graceButton.Visible = status != null && status.Blocking;
             disableButton.Visible = status != null && status.Blocking;
             enableButton.Visible = status != null && !status.Blocking;
             changeButton.Visible = status != null;
             uninstallLink.Visible = status != null && !status.Blocking;
             graceLabel.Visible = false;
+            checkLabel.Visible = false;
 
             if (!installed)
             {
@@ -173,9 +182,34 @@ namespace YoutubeBlock
                 graceLabel.Text = "Bugungi +" + Config.GraceMinutes + " daqiqalar tugadi. Ertaga yana " + Config.GracePerDay + " ta bo'ladi.";
             }
             graceLabel.ForeColor = inGrace ? Orange : Muted;
+
+            // Tekshiruv: bloklash haqiqatan joyidami (YouTube ochilib qolsa sababini topish uchun)
+            if (status.Blocking && !inGrace && status.HostsOk.HasValue)
+            {
+                checkLabel.Visible = true;
+                checkLabel.Text = "Tekshiruv:  hosts fayli — " + (status.HostsOk == true ? "bor" : "YO'Q")
+                                  + ",  Chrome qoidasi — " + (status.ChromeOk == true ? "bor" : "YO'Q");
+                checkLabel.ForeColor = status.HostsOk == true && status.ChromeOk == true ? Muted : Red;
+            }
         }
 
         private static string FormatTime(int seconds) => (seconds / 60) + ":" + (seconds % 60).ToString("00");
+
+        /// <summary>Hozir ochilgan .exe o'rnatilganidan farq qiladimi (yangi versiya yuklab olingan).</summary>
+        private static bool IsNewerCopy()
+        {
+            try
+            {
+                string current = Path.GetFullPath(Paths.CurrentExe);
+                if (string.Equals(current, Path.GetFullPath(Paths.InstalledExe), StringComparison.OrdinalIgnoreCase)) return false;
+                if (!File.Exists(Paths.InstalledExe)) return true;
+                return !File.ReadAllBytes(current).SequenceEqual(File.ReadAllBytes(Paths.InstalledExe));
+            }
+            catch
+            {
+                return false;
+            }
+        }
 
         private static bool SafeIsInstalled()
         {

@@ -13,5 +13,6 @@
     <Compile Include="../../src/YoutubeBlock/HostsEditor.cs" />
     <Compile Include="../../src/YoutubeBlock/Commands.cs" />
     <Compile Include="../../src/YoutubeBlock/Ipc.cs" />
+    <Compile Include="../../src/YoutubeBlock/PolicyList.cs" />
   </ItemGroup>
 </Project>

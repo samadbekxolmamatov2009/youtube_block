@@ -43,6 +43,9 @@ namespace YoutubeBlock
         public bool Blocking;
         public int GraceLeft;
         public int GraceSeconds;
+        /// <summary>Tekshiruv: null — xizmat ma'lumot bermadi (eski versiya).</summary>
+        public bool? HostsOk;
+        public bool? ChromeOk;
 
         public static Status Parse(string reply)
         {
@@ -56,6 +59,8 @@ namespace YoutubeBlock
                 if (k == "blocking") s.Blocking = v == "1";
                 else if (k == "graceLeft") int.TryParse(v, out s.GraceLeft);
                 else if (k == "graceSec") int.TryParse(v, out s.GraceSeconds);
+                else if (k == "hosts") s.HostsOk = v == "1";
+                else if (k == "chrome") s.ChromeOk = v == "1";
             }
             return s;
         }
