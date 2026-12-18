@@ -1,0 +1,144 @@
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32;
+
+namespace YoutubeBlock
+{
+    /// <summary>
+    /// YouTube ni ikki yo'l bilan bloklaydi:
+    ///  1) hosts fayli — barcha brauzer va dasturlar uchun;
+    ///  2) brauzer siyosatlari (Chrome, Edge, Brave, Yandex, Chromium, Firefox) — hosts ni chetlab
+    ///     o'tish (masalan, DNS-over-HTTPS) ishlamasligi uchun.
+    /// Faqat o'zimiz qo'shgan qiymatlarga tegamiz.
+    /// </summary>
+    public static class Blocker
+    {
+        private static readonly string[] ChromiumPolicyKeys =
+        {
+            @"SOFTWARE\Policies\Google\Chrome",
+            @"SOFTWARE\Policies\Microsoft\Edge",
+            @"SOFTWARE\Policies\BraveSoftware\Brave",
+            @"SOFTWARE\Policies\YandexBrowser",
+            @"SOFTWARE\Policies\Chromium",
+        };
+
+        private const string FirefoxKey = @"SOFTWARE\Policies\Mozilla\Firefox";
+
+        /// <summary>Ro'yxat siyosatlarida o'z qiymatlarimiz nomi shu raqamdan boshlanadi.</summary>
+        private const int FirstIndex = 9001;
+
+        [DllImport("dnsapi.dll", EntryPoint = "DnsFlushResolverCache")]
+        private static extern bool DnsFlushResolverCache();
+
+        public static void Apply(bool block)
+        {
+            try { ApplyHosts(block); } catch (Exception e) { Log.Write("hosts: " + e.Message); }
+            try { ApplyPolicies(block); } catch (Exception e) { Log.Write("policies: " + e.Message); }
+        }
+
+        private static void ApplyHosts(bool block)
+        {
+            string path = Paths.HostsFile;
+            string current = File.Exists(path) ? File.ReadAllText(path) : "";
+            string updated = HostsEditor.Apply(current, block);
+            if (updated == current) return;
+
+            var info = new FileInfo(path);
+            if (info.Exists && info.IsReadOnly) info.IsReadOnly = false;
+            File.WriteAllText(path, updated, new UTF8Encoding(false));
+            try { DnsFlushResolverCache(); } catch { /* muhim emas */ }
+            Log.Write(block ? "hosts: bloklandi" : "hosts: ochildi");
+        }
+
+        private static void ApplyPolicies(bool block)
+        {
+            using (RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+            {
+                foreach (string key in ChromiumPolicyKeys)
+                {
+                    using (RegistryKey root = block ? hklm.CreateSubKey(key) : hklm.OpenSubKey(key, true))
+                    {
+                        if (root == null) continue;
+                        SetList(root, "URLBlocklist", Config.ChromiumBlockList, block);
+                        SetString(root, "DnsOverHttpsMode", "off", block);
+                    }
+                }
+
+                using (RegistryKey ff = block ? hklm.CreateSubKey(FirefoxKey) : hklm.OpenSubKey(FirefoxKey, true))
+                {
+                    if (ff == null) return;
+                    using (RegistryKey filter = block ? ff.CreateSubKey("WebsiteFilter") : ff.OpenSubKey("WebsiteFilter", true))
+                    {
+                        if (filter != null) SetList(filter, "Block", Config.FirefoxBlockList, block);
+                    }
+                    using (RegistryKey doh = block ? ff.CreateSubKey("DNSOverHTTPS") : ff.OpenSubKey("DNSOverHTTPS", true))
+                    {
+                        if (doh != null)
+                        {
+                            SetDword(doh, "Enabled", 0, block);
+                            SetDword(doh, "Locked", 1, block);
+                        }
+                    }
+                }
+            }
+        }
+
+        private static void SetList(RegistryKey parent, string name, string[] items, bool block)
+        {
+            using (RegistryKey list = block ? parent.CreateSubKey(name) : parent.OpenSubKey(name, true))
+            {
+                if (list == null) return;
+                for (int i = 0; i < items.Length; i++)
+                    SetString(list, (FirstIndex + i).ToString(), items[i], block);
+            }
+        }
+
+        private static void SetString(RegistryKey key, string name, string value, bool block)
+        {
+            object current = key.GetValue(name);
+            if (block)
+            {
+                if (!(current is string s) || s != value) key.SetValue(name, value, RegistryValueKind.String);
+            }
+            else if (current is string s && s == value)
+            {
+                key.DeleteValue(name, false);
+            }
+        }
+
+        private static void SetDword(RegistryKey key, string name, int value, bool block)
+        {
+            object current = key.GetValue(name);
+            if (block)
+            {
+                if (!(current is int v) || v != value) key.SetValue(name, value, RegistryValueKind.DWord);
+            }
+            else if (current is int v && v == value)
+            {
+                key.DeleteValue(name, false);
+            }
+        }
+    }
+
+    /// <summary>Oddiy jurnal: %ProgramData%\YoutubeBlock\log.txt (100 KB dan oshsa tozalanadi).</summary>
+    public static class Log
+    {
+        private static readonly object Gate = new object();
+
+        public static void Write(string message)
+        {
+            try
+            {
+                lock (Gate)
+                {
+                    string path = Path.Combine(Paths.DataDir, "log.txt");
+                    if (File.Exists(path) && new FileInfo(path).Length > 100 * 1024) File.Delete(path);
+                    File.AppendAllText(path, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + message + "\r\n");
+                }
+            }
+            catch { /* jurnal yozilmasa ham ishlayveramiz */ }
+        }
+    }
+}

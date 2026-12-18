@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Windows'ga bog'liq bo'lmagan mantiqni (parol, +5 daqiqa, hosts, so'rovlar) tekshiradi -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>SYSLIB0041;SYSLIB0060</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/YoutubeBlock/Config.cs" />
+    <Compile Include="../../src/YoutubeBlock/State.cs" />
+    <Compile Include="../../src/YoutubeBlock/HostsEditor.cs" />
+    <Compile Include="../../src/YoutubeBlock/Commands.cs" />
+    <Compile Include="../../src/YoutubeBlock/Ipc.cs" />
+  </ItemGroup>
+</Project>
