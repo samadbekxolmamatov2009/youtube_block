@@ -34,6 +34,7 @@ namespace YoutubeBlock
         protected override void OnStart(string[] args)
         {
             Installer.EnsureDataDir();
+            Installer.DeleteOldCopy();
             state = State.Load(Paths.StateFile) ?? Installer.CreateDefaultState();
             commands = new Commands(state);
             running = true;

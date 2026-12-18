@@ -58,14 +58,13 @@ namespace YoutubeBlock
                 if (!File.Exists(Paths.StateFile)) CreateDefaultState();
 
                 bool exists = IsServiceInstalled();
-                if (exists) StopService();
 
+                // Avval faylni almashtiramiz (xizmat ishlab turgan holda), keyin xizmatni qayta ishga tushiramiz:
+                // nusxalashda xato bo'lsa ham xizmat to'xtab qolmaydi.
                 Directory.CreateDirectory(Paths.InstallDir);
-                if (!string.Equals(Path.GetFullPath(Paths.CurrentExe), Path.GetFullPath(Paths.InstalledExe),
-                        StringComparison.OrdinalIgnoreCase))
-                {
-                    File.Copy(Paths.CurrentExe, Paths.InstalledExe, true);
-                }
+                ReplaceInstalledExe();
+
+                if (exists) StopService();
 
                 string binPath = "\"\\\"" + Paths.InstalledExe + "\\\" --service\"";
                 if (!exists)
@@ -91,7 +90,8 @@ namespace YoutubeBlock
             }
             catch (Exception e)
             {
-                Error("O'rnatishda xato: " + e.Message);
+                TryStartService();
+                Error("O'rnatishda xato: " + e.Message + "\n\nYouTube Block oynalarini yoping va qayta urinib ko'ring.");
                 return 1;
             }
         }
@@ -143,6 +143,89 @@ namespace YoutubeBlock
                 Error("O'chirishda xato: " + e.Message);
                 return 1;
             }
+        }
+
+        /// <summary>
+        /// Yangi .exe ni Program Files ga qo'yadi. Ishlab turgan .exe ni o'chirib bo'lmaydi, lekin
+        /// nomini o'zgartirish mumkin: eskisini "YoutubeBlock.old.exe" qilib, yangisini joyiga nusxalaymiz.
+        /// </summary>
+        private static void ReplaceInstalledExe()
+        {
+            string current = Path.GetFullPath(Paths.CurrentExe);
+            string target = Path.GetFullPath(Paths.InstalledExe);
+            if (string.Equals(current, target, StringComparison.OrdinalIgnoreCase)) return;
+
+            CloseOtherWindows(target);
+            DeleteOldCopy();
+            Exception last = null;
+            for (int attempt = 0; attempt < 10; attempt++)
+            {
+                try
+                {
+                    if (File.Exists(target))
+                    {
+                        string old = OldCopyPath;
+                        if (File.Exists(old)) old = Path.Combine(Paths.InstallDir, "YoutubeBlock.old" + DateTime.Now.Ticks + ".exe");
+                        File.Move(target, old);
+                    }
+                    File.Copy(current, target, true);
+                    return;
+                }
+                catch (IOException e) { last = e; }
+                catch (UnauthorizedAccessException e) { last = e; }
+                System.Threading.Thread.Sleep(500);
+            }
+            throw last ?? new IOException("Faylni almashtirib bo'lmadi");
+        }
+
+        private static string OldCopyPath => Path.Combine(Paths.InstallDir, "YoutubeBlock.old.exe");
+
+        /// <summary>Oldingi yangilashdan qolgan eski nusxalarni o'chiradi (ishlatilayotgan bo'lsa — keyinga qoladi).</summary>
+        public static void DeleteOldCopy()
+        {
+            try
+            {
+                if (!Directory.Exists(Paths.InstallDir)) return;
+                foreach (string f in Directory.GetFiles(Paths.InstallDir, "YoutubeBlock.old*.exe"))
+                {
+                    try { File.Delete(f); } catch { /* hali ishlatilmoqda */ }
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>O'rnatilgan nusxadan ochilgan YouTube Block oynalarini yopadi (xizmatga tegmaydi).</summary>
+        private static void CloseOtherWindows(string installedExe)
+        {
+            int self = Process.GetCurrentProcess().Id;
+            foreach (Process p in Process.GetProcessesByName("YoutubeBlock"))
+            {
+                try
+                {
+                    if (p.Id == self || p.SessionId == 0) continue; // 0-sessiya — xizmatning o'zi
+                    string path = p.MainModule?.FileName;
+                    if (path != null && string.Equals(Path.GetFullPath(path), installedExe, StringComparison.OrdinalIgnoreCase))
+                    {
+                        p.CloseMainWindow();
+                        if (!p.WaitForExit(2000)) p.Kill();
+                    }
+                }
+                catch { /* boshqa foydalanuvchining jarayoni yoki allaqachon yopilgan */ }
+                finally { p.Dispose(); }
+            }
+        }
+
+        private static void TryStartService()
+        {
+            try
+            {
+                if (!IsServiceInstalled()) return;
+                using (var sc = new ServiceController(Config.ServiceName))
+                {
+                    if (sc.Status == ServiceControllerStatus.Stopped) sc.Start();
+                }
+            }
+            catch { }
         }
 
         private static void StopService()
