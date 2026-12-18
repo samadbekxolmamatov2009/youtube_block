@@ -1,0 +1,19 @@
+name: EXE yig'ish
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testlar
+        run: dotnet run --project tests/CoreTests -c Release
+      - name: Yig'ish
+        run: dotnet build src/YoutubeBlock -c Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YoutubeBlock-exe
+          path: src/YoutubeBlock/bin/Release/net48/YoutubeBlock.exe
